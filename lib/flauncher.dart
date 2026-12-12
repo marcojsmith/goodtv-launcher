@@ -290,13 +290,17 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
                     backgroundColor: Colors.transparent,
                     appBar: FocusAwareAppBar(
                       key: _appBarKey,
-                      categories: context
-                          .watch<AppsService>()
-                          .categories
-                          .where(
-                            (category) => !AppsService.isDockCategory(category),
-                          )
-                          .toList(growable: false),
+                      categories: [
+                        ...context
+                            .watch<AppsService>()
+                            .categories
+                            .where(
+                              (category) =>
+                                  !AppsService.isDockCategory(category),
+                            ),
+                        // Dock 2 and later sit after All Apps in the tabs.
+                        ...context.watch<AppsService>().dockCategories.skip(1),
+                      ],
                       selectedCategoryId: _selectedCategoryId,
                       onCategorySelected: (categoryId) {
                         setState(() => _selectedCategoryId = categoryId);
@@ -519,6 +523,14 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
       }
       return section is Category && section.id == _selectedCategoryId;
     }).toList();
+    // Dock 2+ are not in launcherSections; render the selected one as a tab.
+    final selectedDock = dockCategories.skip(1).firstWhereOrNull(
+      (dock) => dock.id == _selectedCategoryId,
+    );
+    if (selectedDock != null &&
+        !otherSections.any((section) => section.id == selectedDock.id)) {
+      otherSections.add(selectedDock);
+    }
 
     final showWatchNextSection =
         showingHome &&
