@@ -23,8 +23,9 @@ http.Client? _appleClient;
 ///
 /// Residual risk: redirects are followed as usual. A `SecurityContext` applies
 /// to the whole client, not to one host, so a redirect from sylvan.apple.com to
-/// another host is also checked against Apple Root CA. That root issues only
-/// Apple's own certificates, so a redirect off-host gains an attacker nothing.
+/// another host is also checked against Apple Root CA as well as the system
+/// store. The extra anchor only matters for certificates that chain to Apple
+/// Root CA; any other redirect target is checked as before.
 /// Accepted by the coordinator on 2026-12-13.
 Future<http.Client> feedClientFor(
   Uri uri, {
