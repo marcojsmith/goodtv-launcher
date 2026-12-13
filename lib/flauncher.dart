@@ -104,7 +104,7 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
       Future<void>.delayed(const Duration(milliseconds: 100), () {
         if (!mounted) return;
         // Boot focus goes to the first Dock 1 app, not the Settings button.
-        _focusFirstAppCard();
+        _focusFirstAppCardWhenReady();
         if (_scrollController.hasClients) _scrollController.jumpTo(0);
       });
     });
@@ -446,18 +446,29 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
 
   /// Focuses the top-left visible app tile in the current scope (Dock 1 on
   /// Home, the first tile of the grid on a category tab).
-  void _focusFirstAppCard() {
-    if (!mounted) return;
+  /// Returns true when a tile was focused.
+  bool _focusFirstAppCard() {
+    if (!mounted) return false;
     final tiles = FocusScope.of(context).traversalDescendants.where((node) {
       if (!node.canRequestFocus || node.context == null) return false;
       return node.context!.findAncestorStateOfType<State<AppCard>>() != null;
     }).toList();
-    if (tiles.isEmpty) return;
+    if (tiles.isEmpty) return false;
     tiles.sort((a, b) {
       final dy = a.rect.top.compareTo(b.rect.top);
       return dy != 0 ? dy : a.rect.left.compareTo(b.rect.left);
     });
     tiles.first.requestFocus();
+    return true;
+  }
+
+  /// Boot focus: the tiles may not exist yet, so retry for up to 3 seconds.
+  void _focusFirstAppCardWhenReady([int attempt = 0]) {
+    if (!mounted || _focusFirstAppCard()) return;
+    if (attempt >= 20) return;
+    Future<void>.delayed(const Duration(milliseconds: 150), () {
+      _focusFirstAppCardWhenReady(attempt + 1);
+    });
   }
 
   void _setAppGridFocused(bool focused) {
