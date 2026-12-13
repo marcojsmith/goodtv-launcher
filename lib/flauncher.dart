@@ -31,6 +31,7 @@ import 'package:goodtv_launcher/providers/settings_service.dart';
 import 'package:goodtv_launcher/providers/wallpaper_service.dart';
 import 'package:goodtv_launcher/providers/watch_next_service.dart';
 import 'package:goodtv_launcher/widgets/app_card.dart';
+import 'package:goodtv_launcher/widgets/app_spotlight.dart';
 import 'package:goodtv_launcher/widgets/cached_blur_backdrop.dart';
 import 'package:goodtv_launcher/widgets/category_row.dart';
 import 'package:goodtv_launcher/widgets/dock_shelf.dart';
@@ -72,6 +73,7 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
   final GlobalKey _watchNextKey = GlobalKey();
   final GlobalKey _dockKey = GlobalKey();
   final ValueNotifier<App?> _focusedDockApp = ValueNotifier<App?>(null);
+  final SpotlightStore _spotlights = SpotlightStore();
   int? _selectedCategoryId;
   Timer? _idleTimer;
   bool _idleBackgroundOnly = false;
@@ -110,6 +112,9 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
         if (_scrollController.hasClients) _scrollController.jumpTo(0);
       });
     });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_spotlights.refresh());
+    });
   }
 
   @override
@@ -122,6 +127,7 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
     _launcherState.homeBackHandler = null;
     _scrollController.dispose();
     _focusedDockApp.dispose();
+    _spotlights.dispose();
     super.dispose();
   }
 
@@ -138,6 +144,7 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      unawaited(_spotlights.refresh());
       if (_wasPaused) {
         _wasPaused = false;
         // Keep the existing launcher tree, scroll position and focus alive
@@ -434,8 +441,14 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
           fit: StackFit.expand,
           children: [
             HomeHero(artwork: watchNext.getCachedPoster(artworkUri)),
-            // Tints the hero behind the dock, not the tiles.
-            DockShelfGlow(focusedApp: _focusedDockApp),
+            AppSpotlight(focusedApp: _focusedDockApp, store: _spotlights),
+            // Tints the hero behind the dock, not the tiles. Apps that show a
+            // spotlight image get no glow.
+            DockShelfGlow(
+              focusedApp: _focusedDockApp,
+              skip: (pkg) => _spotlights.fileFor(pkg) != null,
+              refresh: _spotlights,
+            ),
             Align(
               alignment: Alignment.bottomCenter,
               child: Padding(
