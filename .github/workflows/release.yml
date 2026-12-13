@@ -1,6 +1,6 @@
 name: Release
 
-# Tag push publishes GitHub Release APKs. workflow_dispatch builds only when a tag is given.
+# Tag push publishes GitHub Release APKs. workflow_dispatch can also run a build manually (optionally with a tag).
 # Workflow artifacts expire after 1 day (handoff between jobs). Published files live on GitHub Releases.
 on:
   push:
