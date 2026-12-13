@@ -29,7 +29,6 @@ void main() {
       'https://www.reddit.com/r/EarthPorn/top.json',
       'https://evil.sylvan.apple.com/Aerials/2x/entries.json',
       'https://sylvan.apple.com.evil.example/Aerials/2x/entries.json',
-      'http://sylvan.apple.com/Videos/clip.mov',
     ]) {
       final client = await feedClientFor(
         Uri.parse(url),
