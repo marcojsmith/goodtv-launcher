@@ -13,8 +13,7 @@ void main() {
       Uri.parse('https://sylvan.apple.com/Aerials/2x/entries.json'),
       loadRootCa: _loadRootCaFromDisk,
     );
-    addTearDown(first.close);
-
+    // Not closed here: the Apple client is cached and shared.
     expect(isAppleAerialsClient(first), isTrue);
 
     final second = await feedClientFor(
