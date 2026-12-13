@@ -20,6 +20,12 @@ http.Client? _appleClient;
 ///
 /// Callers must close the returned client unless [isAppleAerialsClient] is
 /// true for it, because that client is cached and shared.
+///
+/// Residual risk: redirects are followed as usual. A `SecurityContext` applies
+/// to the whole client, not to one host, so a redirect from sylvan.apple.com to
+/// another host is also checked against Apple Root CA. That root issues only
+/// Apple's own certificates, so a redirect off-host gains an attacker nothing.
+/// Accepted by the coordinator on 2026-12-13.
 Future<http.Client> feedClientFor(
   Uri uri, {
   Future<List<int>> Function()? loadRootCa,

@@ -22,6 +22,7 @@ import 'dart:typed_data';
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:goodtv_launcher/apple_aerials_http.dart';
 import 'package:goodtv_launcher/flauncher_channel.dart';
 import 'package:goodtv_launcher/local_wallpaper_collection.dart';
 import 'package:goodtv_launcher/snoopy_seasons.dart';
@@ -182,9 +183,10 @@ class WallpaperService extends ChangeNotifier {
           ]
           .map(
             (name) => RemoteWallpaperItem(
-              // Fire OS 8's older trust store rejects Apple's current TLS
-              // chain. Apple serves the same public H.264 files over HTTP.
-              uri: Uri.parse('http://sylvan.apple.com/Videos/$name'),
+              // Apple's chain ends at Apple Root CA, which the app trusts for
+              // this host only: network_security_config.xml on Android and
+              // apple_aerials_http.dart for the Dart feed fetch.
+              uri: Uri.parse('https://sylvan.apple.com/Videos/$name'),
               isVideo: true,
               title: 'Apple TV Aerial',
             ),
@@ -494,8 +496,10 @@ class WallpaperService extends ChangeNotifier {
       return [RemoteWallpaperItem(uri: source, isVideo: _isVideoUri(source))];
     }
     late http.Response response;
+    http.Client? client;
     try {
-      response = await http
+      client = await feedClientFor(source);
+      response = await client
           .get(
             source,
             headers: const {
@@ -510,6 +514,10 @@ class WallpaperService extends ChangeNotifier {
       }
       if (_isRedditFeed(source)) return _builtInRedditLandscapes;
       rethrow;
+    } finally {
+      // The Apple client is cached and shared, so it must stay open.
+      final used = client;
+      if (used != null && !isAppleAerialsClient(used)) used.close();
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       // Reddit frequently rate-limits TVs even when the same public feed works
