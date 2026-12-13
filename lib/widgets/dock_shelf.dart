@@ -51,42 +51,57 @@ class DockShelfTitle extends StatelessWidget {
 /// A soft glow rising from the bottom of the screen in the focused dock app's
 /// colour. It fades out when nothing on the dock is focused.
 class DockShelfGlow extends StatelessWidget {
-  const DockShelfGlow({super.key, required this.focusedApp});
+  const DockShelfGlow({
+    super.key,
+    required this.focusedApp,
+    this.skip,
+    this.refresh,
+  });
 
   final ValueListenable<App?> focusedApp;
+
+  /// Packages for which the glow stays off (e.g. they show a spotlight image).
+  final bool Function(String packageName)? skip;
+
+  /// Rebuilds the glow when this changes (e.g. the spotlight store).
+  final Listenable? refresh;
 
   @override
   Widget build(BuildContext context) {
     return IgnorePointer(
-      child: ValueListenableBuilder<App?>(
-        valueListenable: focusedApp,
-        builder: (context, app, _) => FutureBuilder<Color?>(
-          future: app == null
-              ? Future<Color?>.value(null)
-              : AppColors.of(context.read<AppsService>(), app.packageName),
-          builder: (context, snapshot) {
-            final target = (snapshot.data ?? Colors.transparent).withValues(
-              alpha: snapshot.data == null ? 0 : 0.5,
-            );
-            return TweenAnimationBuilder<Color?>(
-              tween: ColorTween(end: target),
-              duration: const Duration(milliseconds: 350),
-              curve: Curves.easeOut,
-              builder: (context, color, _) => DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: RadialGradient(
-                    center: const Alignment(0, 1.25),
-                    radius: 1.1,
-                    colors: [
-                      color ?? Colors.transparent,
-                      (color ?? Colors.transparent).withValues(alpha: 0),
-                    ],
+      child: AnimatedBuilder(
+        animation: Listenable.merge([focusedApp, refresh]),
+        builder: (context, _) {
+          final app = focusedApp.value;
+          final hidden = app == null || (skip?.call(app.packageName) ?? false);
+          return FutureBuilder<Color?>(
+            future: app == null || hidden
+                ? Future<Color?>.value(null)
+                : AppColors.of(context.read<AppsService>(), app.packageName),
+            builder: (context, snapshot) {
+              final target = (snapshot.data ?? Colors.transparent).withValues(
+                alpha: snapshot.data == null ? 0 : 0.5,
+              );
+              return TweenAnimationBuilder<Color?>(
+                tween: ColorTween(end: target),
+                duration: const Duration(milliseconds: 350),
+                curve: Curves.easeOut,
+                builder: (context, color, _) => DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: RadialGradient(
+                      center: const Alignment(0, 1.25),
+                      radius: 1.1,
+                      colors: [
+                        color ?? Colors.transparent,
+                        (color ?? Colors.transparent).withValues(alpha: 0),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-            );
-          },
-        ),
+              );
+            },
+          );
+        },
       ),
     );
   }
