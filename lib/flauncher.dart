@@ -252,6 +252,16 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
                 ),
               ),
             ),
+            // Full screen, over the wallpaper and under the top bar, so the
+            // picture is not cut off by the space the bar reserves.
+            Positioned.fill(
+              child: RepaintBoundary(
+                child: AppSpotlight(
+                  focusedApp: _focusedDockApp,
+                  store: _spotlights,
+                ),
+              ),
+            ),
             Selector3<
               LauncherState,
               SettingsService,
@@ -441,7 +451,6 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
           fit: StackFit.expand,
           children: [
             HomeHero(artwork: watchNext.getCachedPoster(artworkUri)),
-            AppSpotlight(focusedApp: _focusedDockApp, store: _spotlights),
             // Tints the hero behind the dock, not the tiles. Apps that show a
             // spotlight image get no glow.
             DockShelfGlow(
