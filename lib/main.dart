@@ -38,6 +38,10 @@ import 'flauncher_app.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // TV remote only: show focus rings from the first frame, not after the
+  // first key press (Flutter otherwise starts in touch highlight mode).
+  FocusManager.instance.highlightStrategy =
+      FocusHighlightStrategy.alwaysTraditional;
   initializeDateFormatting();
 
   final sharedPreferences = await SharedPreferences.getInstance();
