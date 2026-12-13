@@ -1001,6 +1001,8 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
     );
 
     return Center(
+      // Size to the dock so Home can pin it to the bottom.
+      heightFactor: 1,
       child: DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: borderRadius,
