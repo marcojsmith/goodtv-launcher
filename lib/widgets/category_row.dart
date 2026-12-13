@@ -43,6 +43,7 @@ class CategoryRow extends StatelessWidget {
   final bool showTitle;
   final bool evenlyDistribute;
   final VoidCallback? onAppFocused;
+  final ValueChanged<App>? onAppFocusChanged;
 
   CategoryRow({
     Key? key,
@@ -52,6 +53,7 @@ class CategoryRow extends StatelessWidget {
     this.showTitle = true,
     this.evenlyDistribute = false,
     this.onAppFocused,
+    this.onAppFocusChanged,
   }) : super(key: key);
 
   @override
@@ -97,7 +99,10 @@ class CategoryRow extends StatelessWidget {
                                 autofocus: index == 0,
                                 enforceAspectRatio: false,
                                 handleUpNavigationToSettings: isFirstSection,
-                                onFocused: onAppFocused,
+                                onFocused: () {
+                                  onAppFocused?.call();
+                                  onAppFocusChanged?.call(applications[index]);
+                                },
                                 onMove: (direction) =>
                                     _onMove(context, direction, index),
                                 onMoveEnd: () => _onMoveEnd(context),
@@ -126,7 +131,10 @@ class CategoryRow extends StatelessWidget {
                       application: applications[index],
                       autofocus: index == 0,
                       handleUpNavigationToSettings: isFirstSection,
-                      onFocused: onAppFocused,
+                      onFocused: () {
+                        onAppFocused?.call();
+                        onAppFocusChanged?.call(applications[index]);
+                      },
                       onMove: (direction) => _onMove(context, direction, index),
                       onMoveEnd: () => _onMoveEnd(context),
                     ),

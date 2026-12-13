@@ -33,6 +33,7 @@ import 'package:goodtv_launcher/providers/watch_next_service.dart';
 import 'package:goodtv_launcher/widgets/app_card.dart';
 import 'package:goodtv_launcher/widgets/cached_blur_backdrop.dart';
 import 'package:goodtv_launcher/widgets/category_row.dart';
+import 'package:goodtv_launcher/widgets/dock_shelf.dart';
 import 'package:goodtv_launcher/widgets/launcher_alternative_view.dart';
 import 'package:goodtv_launcher/widgets/focus_aware_app_bar.dart';
 import 'package:goodtv_launcher/widgets/home_hero.dart';
@@ -70,6 +71,7 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
   final ScrollController _scrollController = ScrollController();
   final GlobalKey _watchNextKey = GlobalKey();
   final GlobalKey _dockKey = GlobalKey();
+  final ValueNotifier<App?> _focusedDockApp = ValueNotifier<App?>(null);
   int? _selectedCategoryId;
   Timer? _idleTimer;
   bool _idleBackgroundOnly = false;
@@ -119,6 +121,7 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
     _homeBackShortcut.cancel();
     _launcherState.homeBackHandler = null;
     _scrollController.dispose();
+    _focusedDockApp.dispose();
     super.dispose();
   }
 
@@ -431,29 +434,52 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
           fit: StackFit.expand,
           children: [
             HomeHero(artwork: watchNext.getCachedPoster(artworkUri)),
+            // Tints the hero behind the dock, not the tiles.
+            DockShelfGlow(focusedApp: _focusedDockApp),
             Align(
               alignment: Alignment.bottomCenter,
               child: Padding(
                 padding: _kDockOuterPadding,
-                child: dock == null || dock.$2.isEmpty
-                    ? _emptyDockPrompt(context)
-                    : Shortcuts(
-                        // Only Dock 1 tiles see this; DOWN leaves the dock.
-                        shortcuts: const {
-                          SingleActivator(LogicalKeyboardKey.arrowDown):
-                              OpenAllAppsIntent(),
-                        },
-                        child: KeyedSubtree(
-                          key: _dockKey,
-                          child: _dock(
-                            context,
-                            dock.$1,
-                            dock.$2,
-                            appsService,
-                            handleUpNavigationToSettings: true,
-                          ),
-                        ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (dock != null && dock.$2.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 20, bottom: 12),
+                        child: DockShelfTitle(focusedApp: _focusedDockApp),
                       ),
+                    dock == null || dock.$2.isEmpty
+                        ? Center(child: _emptyDockPrompt(context))
+                        : Shortcuts(
+                            // Only Dock 1 tiles see this; DOWN leaves the dock.
+                            shortcuts: const {
+                              SingleActivator(LogicalKeyboardKey.arrowDown):
+                                  OpenAllAppsIntent(),
+                            },
+                            child: Focus(
+                              canRequestFocus: false,
+                              skipTraversal: true,
+                              // Focus leaving the dock (UP or DOWN) clears the title and glow.
+                              onFocusChange: (hasFocus) {
+                                if (!hasFocus) _focusedDockApp.value = null;
+                              },
+                              child: KeyedSubtree(
+                                key: _dockKey,
+                                child: _dock(
+                                  context,
+                                  dock.$1,
+                                  dock.$2,
+                                  appsService,
+                                  handleUpNavigationToSettings: true,
+                                  onAppFocusChanged: (app) =>
+                                      _focusedDockApp.value = app,
+                                ),
+                              ),
+                            ),
+                          ),
+                  ],
+                ),
               ),
             ),
           ],
@@ -1051,6 +1077,7 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
     AppsService appsService, {
     required bool handleUpNavigationToSettings,
     bool showTitle = false,
+    ValueChanged<App>? onAppFocusChanged,
   }) {
     final backdropDisabled = context.select<SettingsService, bool>(
       (s) => s.dockBackdropFilterDisabled,
@@ -1120,6 +1147,7 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
               isFirstSection: handleUpNavigationToSettings,
               showTitle: false,
               onAppFocused: _onHomeSectionFocused,
+              onAppFocusChanged: onAppFocusChanged,
             ),
         ],
       ),

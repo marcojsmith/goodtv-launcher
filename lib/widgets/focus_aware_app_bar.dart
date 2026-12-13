@@ -399,7 +399,7 @@ class _FocusableIconButtonState extends State<_FocusableIconButton> {
               borderRadius: BorderRadius.circular(8),
               border: _focused
                   ? Border.all(
-                      color: Theme.of(context).colorScheme.primary,
+                      color: Colors.white,
                       width: 2,
                     )
                   : null,
@@ -467,7 +467,7 @@ class _FocusableNetworkWidgetState extends State<_FocusableNetworkWidget> {
             borderRadius: BorderRadius.circular(8),
             border: _focused
                 ? Border.all(
-                    color: Theme.of(context).colorScheme.primary,
+                    color: Colors.white,
                     width: 2,
                   )
                 : null,
