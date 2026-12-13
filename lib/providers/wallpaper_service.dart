@@ -22,6 +22,8 @@ import 'dart:typed_data';
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:goodtv_launcher/apple_aerials_http.dart';
+import 'package:goodtv_launcher/apple_aerials_catalogue.dart';
 import 'package:goodtv_launcher/flauncher_channel.dart';
 import 'package:goodtv_launcher/local_wallpaper_collection.dart';
 import 'package:goodtv_launcher/snoopy_seasons.dart';
@@ -173,20 +175,16 @@ class WallpaperService extends ChangeNotifier {
           )
           .toList(growable: false);
 
+  // Apple's chain ends at Apple Root CA, which the app trusts for this host
+  // only: network_security_config.xml on Android and apple_aerials_http.dart
+  // for Dart. The list itself is in apple_aerials_catalogue.dart.
   static final List<RemoteWallpaperItem> _builtInAppleAerials =
-      [
-            'comp_A006_C003_1219EE_CC_v01_SDR_PS_FINAL_20180709_SDR_2K_AVC.mov',
-            'comp_CH_C002_C005_PSNK_v05_SDR_PS_FINAL_20180709_SDR_2K_AVC.mov',
-            'comp_H004_C007_PS_v02_SDR_PS_20180925_SDR_2K_AVC.mov',
-            'comp_DB_D008_C010_PSNK_v21_SDR_PS_20180914_F0F16157_SDR_2K_AVC.mov',
-          ]
+      appleAerialsCatalogue
           .map(
-            (name) => RemoteWallpaperItem(
-              // Fire OS 8's older trust store rejects Apple's current TLS
-              // chain. Apple serves the same public H.264 files over HTTP.
-              uri: Uri.parse('http://sylvan.apple.com/Videos/$name'),
+            (entry) => RemoteWallpaperItem(
+              uri: Uri.parse('https://sylvan.apple.com/Videos/${entry.$1}'),
               isVideo: true,
-              title: 'Apple TV Aerial',
+              title: entry.$2,
             ),
           )
           .toList(growable: false);
@@ -493,9 +491,14 @@ class WallpaperService extends ChangeNotifier {
     if (_isVideoUri(source) || _isImageUri(source)) {
       return [RemoteWallpaperItem(uri: source, isVideo: _isVideoUri(source))];
     }
+    // Apple's current entries.json lists HEVC files that now return 404, so
+    // the Aerials preset uses the catalogue of files that still play.
+    if (_isAppleAerialsFeed(source)) return _builtInAppleAerials;
     late http.Response response;
+    http.Client? client;
     try {
-      response = await http
+      client = await feedClientFor(source);
+      response = await client
           .get(
             source,
             headers: const {
@@ -510,6 +513,10 @@ class WallpaperService extends ChangeNotifier {
       }
       if (_isRedditFeed(source)) return _builtInRedditLandscapes;
       rethrow;
+    } finally {
+      // The Apple client is cached and shared, so it must stay open.
+      final used = client;
+      if (used != null && !isAppleAerialsClient(used)) used.close();
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       // Reddit frequently rate-limits TVs even when the same public feed works
@@ -524,6 +531,10 @@ class WallpaperService extends ChangeNotifier {
     }
     return items;
   }
+
+  static bool _isAppleAerialsFeed(Uri source) =>
+      source.host == 'sylvan.apple.com' &&
+      source.path.endsWith('/entries.json');
 
   static bool _isRedditFeed(Uri source) =>
       source.host == 'reddit.com' || source.host.endsWith('.reddit.com');

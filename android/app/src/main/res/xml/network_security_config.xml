@@ -1,7 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
     <base-config cleartextTrafficPermitted="false" />
-    <domain-config cleartextTrafficPermitted="true">
+    <domain-config cleartextTrafficPermitted="false">
         <domain includeSubdomains="false">sylvan.apple.com</domain>
+        <!--
+            Apple's chain for sylvan.apple.com ends at Apple Root CA, which is
+            not in Android 9's system trust store. Trust it for this exact host
+            only (includeSubdomains is false); every other host keeps the
+            system trust store alone.
+        -->
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/apple_root_ca" />
+        </trust-anchors>
     </domain-config>
 </network-security-config>
