@@ -697,6 +697,8 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
               ? _scrollDockToTop
               : null,
           dockRowHeight: favoritesCategory?.rowHeight ?? Category.RowHeight,
+          dockCategory: favoritesCategory,
+          dockApps: configuredFavorites,
         ),
         SliverToBoxAdapter(child: SizedBox(height: hasRowsBelowDock ? 48 : 0)),
       ],
@@ -732,6 +734,8 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
     required double cardVerticalSpacing,
     VoidCallback? onFirstSectionFocused,
     required int dockRowHeight,
+    Category? dockCategory,
+    List<App> dockApps = const [],
   }) {
     final List<Widget> slivers = [];
     bool firstCategoryFound = firstCategoryAlreadyFound;
@@ -753,9 +757,24 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
       final category = section as Category;
       // This launcher's own tile is hidden here too (docks already hide it);
       // its settings stay reachable from the top bar.
-      final filteredApps = category.applications
+      final visibleApps = category.applications
           .where((app) => !_isThisLauncher(app.packageName))
           .toList(growable: false);
+      // All Apps opens from the dock, so it starts with the dock's apps in the
+      // dock's order, then the rest in All Apps' own order.
+      final leadingDockApps = _isAllApps(category)
+          ? _dockAppsIn(visibleApps, dockApps)
+          : const <App>[];
+      final filteredApps = leadingDockApps.isEmpty
+          ? visibleApps
+          : [
+              ...leadingDockApps,
+              ...visibleApps.where(
+                (app) => !leadingDockApps.any(
+                  (dockApp) => dockApp.packageName == app.packageName,
+                ),
+              ),
+            ];
       if (filteredApps.isEmpty) continue;
 
       final bool isFirstSection = !firstCategoryFound;
@@ -891,6 +910,10 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
                         index,
                         direction,
                         filteredApps,
+                        dockCategory: leadingDockApps.isEmpty
+                            ? null
+                            : dockCategory,
+                        dockAppCount: leadingDockApps.length,
                       ),
                       onMoveEnd: () => context
                           .read<AppsService>()
@@ -972,8 +995,10 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
     Category category,
     int index,
     AxisDirection direction,
-    List<App> filteredApps,
-  ) {
+    List<App> filteredApps, {
+    Category? dockCategory,
+    int dockAppCount = 0,
+  }) {
     final columns = _gridColumns(category);
     final currentRow = (index / columns).floor();
     final totalRows = ((filteredApps.length - 1) / columns).floor();
@@ -996,14 +1021,24 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
     }
 
     if (newIndex != null) {
+      // In All Apps the leading dock apps reorder the dock itself, so both
+      // stay in the same order. Apps cannot move across that boundary.
+      final inDockPart = index < dockAppCount;
+      if (inDockPart != (newIndex < dockAppCount)) return;
+      final target = inDockPart && dockCategory != null
+          ? dockCategory
+          : category;
       final appsService = context.read<AppsService>();
       final movingApp = filteredApps[index];
-      final realOldIndex = category.applications.indexOf(movingApp);
-      final realNewIndex = category.applications.indexOf(
-        filteredApps[newIndex],
+      final targetApps = target.applications;
+      final realOldIndex = targetApps.indexWhere(
+        (app) => app.packageName == movingApp.packageName,
+      );
+      final realNewIndex = targetApps.indexWhere(
+        (app) => app.packageName == filteredApps[newIndex!].packageName,
       );
       if (realOldIndex >= 0 && realNewIndex >= 0) {
-        appsService.reorderApplication(category, realOldIndex, realNewIndex);
+        appsService.reorderApplication(target, realOldIndex, realNewIndex);
         appsService.setPendingReorderFocus(movingApp.packageName, category.id);
       }
     }
@@ -1116,6 +1151,13 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
       ),
     );
   }
+
+  /// The dock's apps that are also in [apps], in the dock's order.
+  List<App> _dockAppsIn(List<App> apps, List<App> dockApps) => dockApps
+      .where(
+        (dockApp) => apps.any((app) => app.packageName == dockApp.packageName),
+      )
+      .toList(growable: false);
 
   bool _isThisLauncher(String packageName) =>
       packageName == 'ca.goodtools.goodtvlauncher' ||
