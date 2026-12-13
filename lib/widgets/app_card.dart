@@ -99,8 +99,6 @@ class _AppCardState extends State<AppCard> with SingleTickerProviderStateMixin {
   bool _isTraditionalHighlightMode = false;
   bool _isHighlightAnimating = false;
   bool _animationEnabled = false;
-  String? _accentColorHex;
-  Color _accentColor = const Color(0xFF000000);
   DateTime? _lastMoveAt;
   DateTime? _lastEnsureVisibleAt;
   late FocusNode _focusNode;
@@ -111,7 +109,7 @@ class _AppCardState extends State<AppCard> with SingleTickerProviderStateMixin {
   late final AnimationController _animation;
 
   late final CurvedAnimation _curvedAnimation;
-  static const Duration _focusAnimationDuration = Duration(milliseconds: 90);
+  static const Duration _focusAnimationDuration = Duration(milliseconds: 160);
 
   @override
   void initState() {
@@ -198,23 +196,17 @@ class _AppCardState extends State<AppCard> with SingleTickerProviderStateMixin {
     );
     final (
       bool animationEnabled,
-      String accentColorHex,
       bool showFocusBorders,
       double cornerRadius,
       double focusScale,
-    ) = context.select<SettingsService, (bool, String, bool, double, double)>(
+    ) = context.select<SettingsService, (bool, bool, double, double)>(
       (s) => (
         s.appHighlightAnimationEnabled,
-        s.accentColorHex,
         s.showFocusBorders,
         s.appCardCornerRadius,
         s.appCardFocusScale,
       ),
     );
-    if (accentColorHex != _accentColorHex) {
-      _accentColorHex = accentColorHex;
-      _accentColor = Color(int.parse('FF$accentColorHex', radix: 16));
-    }
     if (animationEnabled != _animationEnabled) {
       _animationEnabled = animationEnabled;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -248,6 +240,33 @@ class _AppCardState extends State<AppCard> with SingleTickerProviderStateMixin {
                       child: Stack(
                         fit: StackFit.expand,
                         children: [
+                          // Apple TV-style lift: a soft drop shadow and a faint
+                          // white glow under the focused tile.
+                          IgnorePointer(
+                            child: AnimatedContainer(
+                              duration: _focusAnimationDuration,
+                              curve: Curves.easeOutCubic,
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(
+                                  cornerRadius,
+                                ),
+                                boxShadow: shouldHighlight
+                                    ? const [
+                                        BoxShadow(
+                                          color: Color(0x8C000000),
+                                          blurRadius: 28,
+                                          offset: Offset(0, 14),
+                                        ),
+                                        BoxShadow(
+                                          color: Color(0x38FFFFFF),
+                                          blurRadius: 18,
+                                          spreadRadius: 1,
+                                        ),
+                                      ]
+                                    : const [],
+                              ),
+                            ),
+                          ),
                           Material(
                             borderRadius: BorderRadius.circular(cornerRadius),
                             clipBehavior: Clip.antiAlias,
@@ -293,7 +312,7 @@ class _AppCardState extends State<AppCard> with SingleTickerProviderStateMixin {
                                       final alpha =
                                           0.4 + (_animation.value * 0.6);
                                       return _HighlightOutline(
-                                        color: _accentColor.withValues(
+                                        color: Colors.white.withValues(
                                           alpha: alpha,
                                         ),
                                         cornerRadius: cornerRadius,
@@ -306,7 +325,7 @@ class _AppCardState extends State<AppCard> with SingleTickerProviderStateMixin {
                               IgnorePointer(
                                 child: RepaintBoundary(
                                   child: _HighlightOutline(
-                                    color: _accentColor,
+                                    color: Colors.white.withValues(alpha: 0.9),
                                     cornerRadius: cornerRadius,
                                   ),
                                 ),
@@ -726,7 +745,7 @@ class _HighlightOutline extends StatelessWidget {
         DecoratedBox(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(cornerRadius),
-            border: Border.all(color: color, width: 1),
+            border: Border.all(color: color, width: 2),
           ),
         ),
       ],

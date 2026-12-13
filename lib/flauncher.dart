@@ -314,13 +314,9 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
                     appBar: FocusAwareAppBar(
                       key: _appBarKey,
                       categories: [
-                        ...context
-                            .watch<AppsService>()
-                            .categories
-                            .where(
-                              (category) =>
-                                  !AppsService.isDockCategory(category),
-                            ),
+                        ...context.watch<AppsService>().categories.where(
+                          (category) => !AppsService.isDockCategory(category),
+                        ),
                         // Dock 2 and later sit after All Apps in the tabs.
                         ...context.watch<AppsService>().dockCategories.skip(1),
                       ],
@@ -396,10 +392,7 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
       layoutBuilder: (currentChild, previousChildren) => Stack(
         fit: StackFit.expand,
         alignment: Alignment.topCenter,
-        children: [
-          ...previousChildren,
-          if (currentChild != null) currentChild,
-        ],
+        children: [...previousChildren, if (currentChild != null) currentChild],
       ),
       // AnimatedSwitcher rebuilds this closure on every parent build, so
       // outgoing children are also compared against the current key.
@@ -469,13 +462,10 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
     );
   }
 
-  Category? _allAppsCategory() => context
-      .read<AppsService>()
-      .categories
-      .firstWhereOrNull(
+  Category? _allAppsCategory() =>
+      context.read<AppsService>().categories.firstWhereOrNull(
         (category) =>
-            category.name == 'All Apps' &&
-            category.type == CategoryType.grid,
+            category.name == 'All Apps' && category.type == CategoryType.grid,
       );
 
   bool _isAllAppsSelected() {
@@ -618,9 +608,9 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
       return section is Category && section.id == _selectedCategoryId;
     }).toList();
     // Dock 2+ are not in launcherSections; render the selected one as a tab.
-    final selectedDock = dockCategories.skip(1).firstWhereOrNull(
-      (dock) => dock.id == _selectedCategoryId,
-    );
+    final selectedDock = dockCategories
+        .skip(1)
+        .firstWhereOrNull((dock) => dock.id == _selectedCategoryId);
     if (selectedDock != null &&
         !otherSections.any((section) => section.id == selectedDock.id)) {
       otherSections.add(selectedDock);
@@ -761,7 +751,11 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
       }
 
       final category = section as Category;
-      final filteredApps = category.applications;
+      // This launcher's own tile is hidden here too (docks already hide it);
+      // its settings stay reachable from the top bar.
+      final filteredApps = category.applications
+          .where((app) => !_isThisLauncher(app.packageName))
+          .toList(growable: false);
       if (filteredApps.isEmpty) continue;
 
       final bool isFirstSection = !firstCategoryFound;
