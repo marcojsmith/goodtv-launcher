@@ -446,7 +446,7 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
                   children: [
                     if (dock != null && dock.$2.isNotEmpty)
                       Padding(
-                        padding: const EdgeInsets.only(left: 56, bottom: 12),
+                        padding: const EdgeInsets.only(left: 20, bottom: 12),
                         child: DockShelfTitle(focusedApp: _focusedDockApp),
                       ),
                     dock == null || dock.$2.isEmpty
