@@ -99,8 +99,6 @@ class _AppCardState extends State<AppCard> with SingleTickerProviderStateMixin {
   bool _isTraditionalHighlightMode = false;
   bool _isHighlightAnimating = false;
   bool _animationEnabled = false;
-  String? _accentColorHex;
-  Color _accentColor = const Color(0xFF000000);
   DateTime? _lastMoveAt;
   DateTime? _lastEnsureVisibleAt;
   late FocusNode _focusNode;
@@ -198,23 +196,17 @@ class _AppCardState extends State<AppCard> with SingleTickerProviderStateMixin {
     );
     final (
       bool animationEnabled,
-      String accentColorHex,
       bool showFocusBorders,
       double cornerRadius,
       double focusScale,
-    ) = context.select<SettingsService, (bool, String, bool, double, double)>(
+    ) = context.select<SettingsService, (bool, bool, double, double)>(
       (s) => (
         s.appHighlightAnimationEnabled,
-        s.accentColorHex,
         s.showFocusBorders,
         s.appCardCornerRadius,
         s.appCardFocusScale,
       ),
     );
-    if (accentColorHex != _accentColorHex) {
-      _accentColorHex = accentColorHex;
-      _accentColor = Color(int.parse('FF$accentColorHex', radix: 16));
-    }
     if (animationEnabled != _animationEnabled) {
       _animationEnabled = animationEnabled;
       WidgetsBinding.instance.addPostFrameCallback((_) {
