@@ -2,6 +2,7 @@ import 'dart:math';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:goodtv_launcher/models/app.dart';
 import 'package:goodtv_launcher/providers/apps_service.dart';
@@ -65,8 +66,8 @@ class DockShelfGlow extends StatelessWidget {
               ? Future<Color?>.value(null)
               : AppColors.of(context.read<AppsService>(), app.packageName),
           builder: (context, snapshot) {
-            final target = (snapshot.data ?? Colors.transparent).withOpacity(
-              snapshot.data == null ? 0 : 0.5,
+            final target = (snapshot.data ?? Colors.transparent).withValues(
+              alpha: snapshot.data == null ? 0 : 0.5,
             );
             return TweenAnimationBuilder<Color?>(
               tween: ColorTween(end: target),
@@ -79,7 +80,7 @@ class DockShelfGlow extends StatelessWidget {
                     radius: 1.1,
                     colors: [
                       color ?? Colors.transparent,
-                      (color ?? Colors.transparent).withOpacity(0),
+                      (color ?? Colors.transparent).withValues(alpha: 0),
                     ],
                   ),
                 ),
