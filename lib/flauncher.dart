@@ -175,6 +175,12 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
       _wakeFromIdle();
       return true;
     }
+    // BACK on any category tab (All Apps, other tabs, Dock 2+) returns Home.
+    if (_selectedCategoryId != null) {
+      _homeBackShortcut.cancel();
+      _returnHome();
+      return true;
+    }
     if (!context.read<SettingsService>().doubleBackScreensaver) return false;
     _homeBackShortcut.press();
     return true;
