@@ -72,5 +72,10 @@ class BackIntent extends Intent {
   const BackIntent();
 }
 
+/// DOWN on the Home dock opens the All Apps grid.
+class OpenAllAppsIntent extends Intent {
+  const OpenAllAppsIntent();
+}
+
 Future<bool> isDefaultLauncher(BuildContext context) async =>
     await context.read<AppsService>().isDefaultLauncher();

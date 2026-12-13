@@ -107,7 +107,7 @@ class SettingsService extends ChangeNotifier {
       _sharedPreferences.getBool(_appKeyClickEnabledKey) ?? true;
 
   bool get autoHideAppBarEnabled =>
-      _sharedPreferences.getBool(_autoHideAppBar) ?? false;
+      _sharedPreferences.getBool(_autoHideAppBar) ?? true;
 
   bool get showCategoryTitles =>
       _sharedPreferences.getBool(_showCategoryTitles) ?? false;

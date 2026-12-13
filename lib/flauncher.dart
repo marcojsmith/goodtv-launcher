@@ -35,6 +35,7 @@ import 'package:goodtv_launcher/widgets/cached_blur_backdrop.dart';
 import 'package:goodtv_launcher/widgets/category_row.dart';
 import 'package:goodtv_launcher/widgets/launcher_alternative_view.dart';
 import 'package:goodtv_launcher/widgets/focus_aware_app_bar.dart';
+import 'package:goodtv_launcher/widgets/home_hero.dart';
 import 'package:goodtv_launcher/widgets/settings/applications_panel_page.dart';
 import 'package:goodtv_launcher/widgets/settings/settings_panel.dart';
 import 'package:goodtv_launcher/widgets/wallpaper_video_background.dart';
@@ -102,7 +103,8 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       Future<void>.delayed(const Duration(milliseconds: 100), () {
         if (!mounted) return;
-        _appBarKey.currentState?.focusSettings();
+        // Boot focus goes to the first Dock 1 app, not the Settings button.
+        _focusFirstAppCardWhenReady();
         if (_scrollController.hasClients) _scrollController.jumpTo(0);
       });
     });
@@ -173,6 +175,12 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
       _wakeFromIdle();
       return true;
     }
+    // BACK on any category tab (All Apps, other tabs, Dock 2+) returns Home.
+    if (_selectedCategoryId != null) {
+      _homeBackShortcut.cancel();
+      _returnHome();
+      return true;
+    }
     if (!context.read<SettingsService>().doubleBackScreensaver) return false;
     _homeBackShortcut.press();
     return true;
@@ -200,7 +208,19 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
     child: Actions(
       actions: <Type, Action<Intent>>{
         MoveFocusToSettingsIntent: CallbackAction<MoveFocusToSettingsIntent>(
-          onInvoke: (_) => _appBarKey.currentState?.focusSettings(),
+          onInvoke: (_) => _onUpFromTopRow(),
+        ),
+        OpenAllAppsIntent: CallbackAction<OpenAllAppsIntent>(
+          onInvoke: (_) => _openAllApps(),
+        ),
+        BackIntent: CallbackAction<BackIntent>(
+          onInvoke: (intent) {
+            if (_isAllAppsSelected()) {
+              _returnHome();
+              return null;
+            }
+            return BackAction(context).invoke(intent);
+          },
         ),
       },
       child: FocusTraversalGroup(
@@ -276,13 +296,17 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
                     backgroundColor: Colors.transparent,
                     appBar: FocusAwareAppBar(
                       key: _appBarKey,
-                      categories: context
-                          .watch<AppsService>()
-                          .categories
-                          .where(
-                            (category) => !AppsService.isDockCategory(category),
-                          )
-                          .toList(growable: false),
+                      categories: [
+                        ...context
+                            .watch<AppsService>()
+                            .categories
+                            .where(
+                              (category) =>
+                                  !AppsService.isDockCategory(category),
+                            ),
+                        // Dock 2 and later sit after All Apps in the tabs.
+                        ...context.watch<AppsService>().dockCategories.skip(1),
+                      ],
                       selectedCategoryId: _selectedCategoryId,
                       onCategorySelected: (categoryId) {
                         setState(() => _selectedCategoryId = categoryId);
@@ -327,6 +351,125 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
       ),
     ),
   );
+
+  /// Apple-style Home: a full-bleed hero (first Watch Next artwork over the
+  /// wallpaper) with Dock 1 pinned to the bottom. Dock 2+ and the Watch Next
+  /// row are not drawn here; their code is kept and they stay reachable from
+  /// All Apps.
+  Widget _homeLayout(
+    BuildContext context,
+    AppsService appsService,
+    (Category, List<App>)? dock,
+  ) {
+    return Consumer<WatchNextService>(
+      builder: (context, watchNext, _) {
+        final artworkUri = watchNext.hasVisibleSection
+            ? watchNext.items.firstOrNull?.artworkUri
+            : null;
+        watchNext.ensurePosterLoaded(artworkUri);
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            HomeHero(artwork: watchNext.getCachedPoster(artworkUri)),
+            Align(
+              alignment: Alignment.bottomCenter,
+              child: Padding(
+                padding: _kDockOuterPadding,
+                child: dock == null || dock.$2.isEmpty
+                    ? _emptyDockPrompt(context)
+                    : Shortcuts(
+                        // Only Dock 1 tiles see this; DOWN leaves the dock.
+                        shortcuts: const {
+                          SingleActivator(LogicalKeyboardKey.arrowDown):
+                              OpenAllAppsIntent(),
+                        },
+                        child: KeyedSubtree(
+                          key: _dockKey,
+                          child: _dock(
+                            context,
+                            dock.$1,
+                            dock.$2,
+                            appsService,
+                            handleUpNavigationToSettings: true,
+                          ),
+                        ),
+                      ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Category? _allAppsCategory() => context
+      .read<AppsService>()
+      .categories
+      .firstWhereOrNull(
+        (category) =>
+            category.name == 'All Apps' &&
+            category.type == CategoryType.grid,
+      );
+
+  bool _isAllAppsSelected() {
+    final allApps = _allAppsCategory();
+    return allApps != null && allApps.id == _selectedCategoryId;
+  }
+
+  void _openAllApps() {
+    final allApps = _allAppsCategory();
+    if (allApps == null) return;
+    setState(() => _selectedCategoryId = allApps.id);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (_scrollController.hasClients) _scrollController.jumpTo(0);
+      _focusFirstAppCard();
+    });
+  }
+
+  void _returnHome() {
+    setState(() => _selectedCategoryId = null);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focusFirstAppCard();
+    });
+  }
+
+  void _onUpFromTopRow() {
+    // UP on the top row of All Apps returns to Home (focus lands on the dock).
+    // On Home, and on other tabs, UP still goes to the top bar.
+    if (_isAllAppsSelected()) {
+      _returnHome();
+      return;
+    }
+    _appBarKey.currentState?.focusSettings();
+  }
+
+  /// Focuses the top-left visible app tile in the current scope (Dock 1 on
+  /// Home, the first tile of the grid on a category tab).
+  /// Returns true when a tile was focused.
+  bool _focusFirstAppCard() {
+    if (!mounted) return false;
+    final tiles = FocusScope.of(context).traversalDescendants.where((node) {
+      if (!node.canRequestFocus || node.context == null) return false;
+      return node.context!.findAncestorStateOfType<State<AppCard>>() != null;
+    }).toList();
+    if (tiles.isEmpty) return false;
+    tiles.sort((a, b) {
+      final dy = a.rect.top.compareTo(b.rect.top);
+      return dy != 0 ? dy : a.rect.left.compareTo(b.rect.left);
+    });
+    tiles.first.requestFocus();
+    return true;
+  }
+
+  /// Boot focus: the tiles may not exist yet, so retry for up to 3 seconds.
+  void _focusFirstAppCardWhenReady([int attempt = 0]) {
+    if (!mounted || _focusFirstAppCard()) return;
+    if (attempt >= 20) return;
+    Future<void>.delayed(const Duration(milliseconds: 150), () {
+      _focusFirstAppCardWhenReady(attempt + 1);
+    });
+  }
 
   void _setAppGridFocused(bool focused) {
     context.read<LauncherState>().setAppGridFocused(focused);
@@ -397,6 +540,14 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
       }
       return section is Category && section.id == _selectedCategoryId;
     }).toList();
+    // Dock 2+ are not in launcherSections; render the selected one as a tab.
+    final selectedDock = dockCategories.skip(1).firstWhereOrNull(
+      (dock) => dock.id == _selectedCategoryId,
+    );
+    if (selectedDock != null &&
+        !otherSections.any((section) => section.id == selectedDock.id)) {
+      otherSections.add(selectedDock);
+    }
 
     final showWatchNextSection =
         showingHome &&
@@ -410,6 +561,10 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
       return showingFavorites
           ? _emptyState(context, message: 'Add favorites in Settings')
           : _emptyState(context);
+    }
+
+    if (showingHome) {
+      return _homeLayout(context, appsService, configuredDocks.firstOrNull);
     }
 
     final hasRowsBelowDock = otherSections.isNotEmpty || homeDocks.length > 1;
@@ -803,6 +958,7 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
         ),
       ),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (showDockTitle)
@@ -845,6 +1001,8 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
     );
 
     return Center(
+      // Size to the dock so Home can pin it to the bottom.
+      heightFactor: 1,
       child: DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: borderRadius,
