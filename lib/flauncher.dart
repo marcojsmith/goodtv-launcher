@@ -498,14 +498,16 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (_scrollController.hasClients) _scrollController.jumpTo(0);
-      _focusFirstAppCard();
+      // Focus only the incoming page; retry if its tiles are not laid out yet.
+      if (!_focusFirstAppCard()) _focusFirstAppCardWhenReady();
     });
   }
 
   void _returnHome() {
     setState(() => _selectedCategoryId = null);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _focusFirstAppCard();
+      if (!mounted) return;
+      if (!_focusFirstAppCard()) _focusFirstAppCardWhenReady();
     });
   }
 
