@@ -941,6 +941,7 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
         ),
       ),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (showDockTitle)
