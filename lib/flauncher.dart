@@ -276,6 +276,23 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
                 );
               },
             ),
+            // Dims the wallpaper behind All Apps and other tabs; Home stays clear.
+            Positioned.fill(
+              child: IgnorePointer(
+                child: AnimatedOpacity(
+                  opacity: _idleBackgroundOnly || _selectedCategoryId == null
+                      ? 0
+                      : 0.45,
+                  duration: _categoryTransitionDuration(
+                    toHome: _selectedCategoryId == null,
+                  ),
+                  curve: _categoryTransitionCurve(
+                    toHome: _selectedCategoryId == null,
+                  ),
+                  child: const ColoredBox(color: Colors.black),
+                ),
+              ),
+            ),
             AnimatedOpacity(
               opacity: _idleBackgroundOnly ? 0 : 1,
               duration: _idleBackgroundOnly
@@ -330,12 +347,14 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
                           ),
                           builder: (context, data, _) {
                             if (data.$1) {
-                              return _tvOSLayout(
-                                context,
-                                context.read<AppsService>(),
-                                showAppNames: data.$3,
-                                cardHorizontalSpacing: data.$4,
-                                cardVerticalSpacing: data.$5,
+                              return _animatedCategoryBody(
+                                _tvOSLayout(
+                                  context,
+                                  context.read<AppsService>(),
+                                  showAppNames: data.$3,
+                                  cardHorizontalSpacing: data.$4,
+                                  cardVerticalSpacing: data.$5,
+                                ),
                               );
                             } else {
                               return _emptyState(context);
@@ -351,6 +370,54 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
       ),
     ),
   );
+
+  /// Home -> a category tab (DOWN on the dock) runs 320 ms ease-out; a tab
+  /// -> Home (UP or BACK) runs 260 ms ease-in.
+  Duration _categoryTransitionDuration({required bool toHome}) =>
+      Duration(milliseconds: toHome ? 260 : 320);
+
+  Curve _categoryTransitionCurve({required bool toHome}) =>
+      toHome ? Curves.easeInCubic : Curves.easeOutCubic;
+
+  /// Cross-fades Home and category tabs. The incoming page slides up 25% and
+  /// fades in; the outgoing page fades out and drifts up 4%. Pages are stacked
+  /// top-aligned so neither one is re-centred during the transition. Only the
+  /// incoming page can take focus.
+  Widget _animatedCategoryBody(Widget content) {
+    final toHome = _selectedCategoryId == null;
+    final duration = _categoryTransitionDuration(toHome: toHome);
+    final curve = _categoryTransitionCurve(toHome: toHome);
+    final switchKey = ValueKey<Object>(_selectedCategoryId ?? 'home');
+    return AnimatedSwitcher(
+      duration: duration,
+      reverseDuration: duration,
+      switchInCurve: curve,
+      switchOutCurve: curve,
+      layoutBuilder: (currentChild, previousChildren) => Stack(
+        fit: StackFit.expand,
+        alignment: Alignment.topCenter,
+        children: [
+          ...previousChildren,
+          if (currentChild != null) currentChild,
+        ],
+      ),
+      // AnimatedSwitcher rebuilds this closure on every parent build, so
+      // outgoing children are also compared against the current key.
+      transitionBuilder: (child, animation) {
+        final incoming = child.key == switchKey;
+        final fade = FadeTransition(opacity: animation, child: child);
+        final slide = SlideTransition(
+          position: Tween<Offset>(
+            begin: incoming ? const Offset(0, 0.25) : const Offset(0, -0.04),
+            end: Offset.zero,
+          ).animate(animation),
+          child: fade,
+        );
+        return ExcludeFocus(excluding: !incoming, child: slide);
+      },
+      child: KeyedSubtree(key: switchKey, child: content),
+    );
+  }
 
   /// Apple-style Home: a full-bleed hero (first Watch Next artwork over the
   /// wallpaper) with Dock 1 pinned to the bottom. Dock 2+ and the Watch Next
@@ -416,6 +483,14 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
     return allApps != null && allApps.id == _selectedCategoryId;
   }
 
+  bool _isAllApps(Category category) =>
+      category.name == 'All Apps' && category.type == CategoryType.grid;
+
+  /// All Apps uses the dock's column count so its rows match the dock's tiles;
+  /// other grids keep their own setting.
+  int _gridColumns(Category category) =>
+      _isAllApps(category) ? maxNonScrollingDockApps : category.columnsCount;
+
   void _openAllApps() {
     final allApps = _allAppsCategory();
     if (allApps == null) return;
@@ -423,14 +498,16 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (_scrollController.hasClients) _scrollController.jumpTo(0);
-      _focusFirstAppCard();
+      // Focus only the incoming page; retry if its tiles are not laid out yet.
+      if (!_focusFirstAppCard()) _focusFirstAppCardWhenReady();
     });
   }
 
   void _returnHome() {
     setState(() => _selectedCategoryId = null);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _focusFirstAppCard();
+      if (!mounted) return;
+      if (!_focusFirstAppCard()) _focusFirstAppCardWhenReady();
     });
   }
 
@@ -629,6 +706,7 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
           onFirstSectionFocused: !showingHome && favoriteApps.isNotEmpty
               ? _scrollDockToTop
               : null,
+          dockRowHeight: favoritesCategory?.rowHeight ?? Category.RowHeight,
         ),
         SliverToBoxAdapter(child: SizedBox(height: hasRowsBelowDock ? 48 : 0)),
       ],
@@ -663,6 +741,7 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
     required double cardHorizontalSpacing,
     required double cardVerticalSpacing,
     VoidCallback? onFirstSectionFocused,
+    required int dockRowHeight,
   }) {
     final List<Widget> slivers = [];
     bool firstCategoryFound = firstCategoryAlreadyFound;
@@ -744,27 +823,48 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
           );
           break;
         case CategoryType.grid:
+          final gridColumns = _gridColumns(category);
+          final isAllApps = _isAllApps(category);
           final gridContentWidth =
               MediaQuery.sizeOf(context).width -
               2 * kLauncherSectionHorizontalPadding;
+          // All Apps matches the dock: the same tile width (capped as the dock
+          // caps it) and height, centred so its columns line up with the dock's.
+          final dockTileWidth = min(
+            CategoryRow.maxEvenDockTileWidth,
+            gridContentWidth / maxNonScrollingDockApps,
+          );
+          final allAppsInset = isAllApps
+              ? (gridContentWidth - dockTileWidth * maxNonScrollingDockApps) / 2
+              : 0.0;
           final gridAspectRatio = showAppNames
               ? appCardGridAspectRatio(gridContentWidth, category.columnsCount)
               : kAppCardAspectRatio;
-          slivers.add(
-            SliverPadding(
-              padding: const EdgeInsets.only(
-                left: kLauncherSectionHorizontalPadding,
-                right: kLauncherSectionHorizontalPadding,
-                bottom: 8,
-              ),
-              sliver: SliverGrid(
-                key: sectionKey,
-                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          final gridDelegate = isAllApps
+              ? SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: maxNonScrollingDockApps,
+                  mainAxisExtent:
+                      dockRowHeight.toDouble() +
+                      (showAppNames ? kAppNameLabelHeight : 0),
+                  mainAxisSpacing: cardVerticalSpacing,
+                  crossAxisSpacing: 0,
+                )
+              : SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: category.columnsCount,
                   childAspectRatio: gridAspectRatio,
                   mainAxisSpacing: cardVerticalSpacing,
                   crossAxisSpacing: 0,
-                ),
+                );
+          slivers.add(
+            SliverPadding(
+              padding: EdgeInsets.only(
+                left: kLauncherSectionHorizontalPadding + allAppsInset,
+                right: kLauncherSectionHorizontalPadding + allAppsInset,
+                bottom: 8,
+              ),
+              sliver: SliverGrid(
+                key: sectionKey,
+                gridDelegate: gridDelegate,
                 delegate: SliverChildBuilderDelegate(
                   childCount: filteredApps.length,
                   findChildIndexCallback: (Key key) {
@@ -778,19 +878,18 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
                     key: Key(filteredApps[index].packageName),
                     padding: EdgeInsets.symmetric(
                       horizontal: cardHorizontalSpacing,
-                      vertical: cardVerticalSpacing,
+                      // Dock tiles have no vertical padding; match them exactly.
+                      vertical: isAllApps ? 0 : cardVerticalSpacing,
                     ),
                     child: AppCard(
                       category: category,
                       application: filteredApps[index],
                       autofocus: index == 0,
                       handleUpNavigationToSettings:
-                          isFirstSection && index < category.columnsCount,
+                          isFirstSection && index < gridColumns,
                       enforceAspectRatio: false,
-                      onFocused: index < category.columnsCount
-                          ? onAppFocused
-                          : null,
-                      ensureVisibleOnFocus: index >= category.columnsCount,
+                      onFocused: index < gridColumns ? onAppFocused : null,
+                      ensureVisibleOnFocus: index >= gridColumns,
                       onlyScrollWhenNearBottom: true,
                       onMove: (direction) => _onGridMove(
                         context,
@@ -881,24 +980,21 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
     AxisDirection direction,
     List<App> filteredApps,
   ) {
-    final currentRow = (index / category.columnsCount).floor();
-    final totalRows = ((filteredApps.length - 1) / category.columnsCount)
-        .floor();
+    final columns = _gridColumns(category);
+    final currentRow = (index / columns).floor();
+    final totalRows = ((filteredApps.length - 1) / columns).floor();
 
     int? newIndex;
     switch (direction) {
       case AxisDirection.up:
-        if (currentRow > 0) newIndex = index - category.columnsCount;
+        if (currentRow > 0) newIndex = index - columns;
         break;
       case AxisDirection.right:
         if (index < filteredApps.length - 1) newIndex = index + 1;
         break;
       case AxisDirection.down:
         if (currentRow < totalRows)
-          newIndex = min(
-            index + category.columnsCount,
-            filteredApps.length - 1,
-          );
+          newIndex = min(index + columns, filteredApps.length - 1);
         break;
       case AxisDirection.left:
         if (index > 0) newIndex = index - 1;
