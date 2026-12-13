@@ -229,7 +229,8 @@ class SettingsService extends ChangeNotifier {
     final value = _sharedPreferences.getString(_appCardFocusZoom);
     return AppCardFocusZoom.values.firstWhere(
       (zoom) => zoom.name == value,
-      orElse: () => AppCardFocusZoom.standard,
+      // Apple TV-style lift by default; users can still pick another zoom.
+      orElse: () => AppCardFocusZoom.strong,
     );
   }
 
