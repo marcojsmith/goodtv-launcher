@@ -276,6 +276,23 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
                 );
               },
             ),
+            // Dims the wallpaper behind All Apps and other tabs; Home stays clear.
+            Positioned.fill(
+              child: IgnorePointer(
+                child: AnimatedOpacity(
+                  opacity: _idleBackgroundOnly || _selectedCategoryId == null
+                      ? 0
+                      : 0.45,
+                  duration: _categoryTransitionDuration(
+                    toHome: _selectedCategoryId == null,
+                  ),
+                  curve: _categoryTransitionCurve(
+                    toHome: _selectedCategoryId == null,
+                  ),
+                  child: const ColoredBox(color: Colors.black),
+                ),
+              ),
+            ),
             AnimatedOpacity(
               opacity: _idleBackgroundOnly ? 0 : 1,
               duration: _idleBackgroundOnly
@@ -330,12 +347,14 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
                           ),
                           builder: (context, data, _) {
                             if (data.$1) {
-                              return _tvOSLayout(
-                                context,
-                                context.read<AppsService>(),
-                                showAppNames: data.$3,
-                                cardHorizontalSpacing: data.$4,
-                                cardVerticalSpacing: data.$5,
+                              return _animatedCategoryBody(
+                                _tvOSLayout(
+                                  context,
+                                  context.read<AppsService>(),
+                                  showAppNames: data.$3,
+                                  cardHorizontalSpacing: data.$4,
+                                  cardVerticalSpacing: data.$5,
+                                ),
                               );
                             } else {
                               return _emptyState(context);
@@ -351,6 +370,54 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
       ),
     ),
   );
+
+  /// Home -> a category tab (DOWN on the dock) runs 320 ms ease-out; a tab
+  /// -> Home (UP or BACK) runs 260 ms ease-in.
+  Duration _categoryTransitionDuration({required bool toHome}) =>
+      Duration(milliseconds: toHome ? 260 : 320);
+
+  Curve _categoryTransitionCurve({required bool toHome}) =>
+      toHome ? Curves.easeInCubic : Curves.easeOutCubic;
+
+  /// Cross-fades Home and category tabs. The incoming page slides up 25% and
+  /// fades in; the outgoing page fades out and drifts up 4%. Pages are stacked
+  /// top-aligned so neither one is re-centred during the transition. Only the
+  /// incoming page can take focus.
+  Widget _animatedCategoryBody(Widget content) {
+    final toHome = _selectedCategoryId == null;
+    final duration = _categoryTransitionDuration(toHome: toHome);
+    final curve = _categoryTransitionCurve(toHome: toHome);
+    final switchKey = ValueKey<Object>(_selectedCategoryId ?? 'home');
+    return AnimatedSwitcher(
+      duration: duration,
+      reverseDuration: duration,
+      switchInCurve: curve,
+      switchOutCurve: curve,
+      layoutBuilder: (currentChild, previousChildren) => Stack(
+        fit: StackFit.expand,
+        alignment: Alignment.topCenter,
+        children: [
+          ...previousChildren,
+          if (currentChild != null) currentChild,
+        ],
+      ),
+      // AnimatedSwitcher rebuilds this closure on every parent build, so
+      // outgoing children are also compared against the current key.
+      transitionBuilder: (child, animation) {
+        final incoming = child.key == switchKey;
+        final fade = FadeTransition(opacity: animation, child: child);
+        final slide = SlideTransition(
+          position: Tween<Offset>(
+            begin: incoming ? const Offset(0, 0.25) : const Offset(0, -0.04),
+            end: Offset.zero,
+          ).animate(animation),
+          child: fade,
+        );
+        return ExcludeFocus(excluding: !incoming, child: slide);
+      },
+      child: KeyedSubtree(key: switchKey, child: content),
+    );
+  }
 
   /// Apple-style Home: a full-bleed hero (first Watch Next artwork over the
   /// wallpaper) with Dock 1 pinned to the bottom. Dock 2+ and the Watch Next
