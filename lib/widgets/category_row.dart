@@ -34,7 +34,8 @@ bool shouldEvenlyDistributeDockApps({
 }) => evenlyDistribute && appCount <= maxNonScrollingDockApps;
 
 class CategoryRow extends StatelessWidget {
-  static const double _maxEvenDockTileWidth = 230;
+  /// Widest a dock tile may get; All Apps uses the same cap to line up with the dock.
+  static const double maxEvenDockTileWidth = 230;
   final Category category;
   final List<App> applications;
 
@@ -75,7 +76,7 @@ class CategoryRow extends StatelessWidget {
             ? LayoutBuilder(
                 builder: (context, constraints) {
                   final cappedWidth =
-                      (applications.length * _maxEvenDockTileWidth).clamp(
+                      (applications.length * maxEvenDockTileWidth).clamp(
                         0.0,
                         constraints.maxWidth,
                       );
